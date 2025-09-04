@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>لعبة جمع الفلوس</title>
+  <style>
+    :root{
+      --bg:#0f1221; --panel:#181c33; --accent:#8b5cf6; --accent2:#22c55e; --text:#f8fafc; --sub:#9aa4b2; --danger:#ef4444; --gold:#f59e0b;
+    }
+    *{box-sizing:border-box;}
+    body{margin:0;font-family:"Cairo",ui-sans-serif,system-ui,-apple-system; background:radial-gradient(1200px 600px at 50% 10%,#1b2144, #0b0e1a 60%, #080a15 100%); color:var(--text);}
+    header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0));position:sticky;top:0;z-index:5;border-bottom:1px solid rgba(255,255,255,.05)}
+    .brand{display:flex;gap:10px;align-items:center;font-weight:800;letter-spacing:.3px}
+    .brand .logo{width:36px;height:36px;border-radius:12px;background:conic-gradient(from 210deg,var(--accent),var(--accent2),var(--gold));box-shadow:0 0 18px rgba(139,92,246,.35)}
+    .panel{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);backdrop-filter: blur(6px);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+
+    .hud{display:grid;grid-template-columns:1fr auto;gap:12px;margin:14px;align-items:center}
+    .scores{display:flex;flex-wrap:wrap;gap:10px}
+    .chip{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08)}
+    .chip .dot{width:10px;height:10px;border-radius:50%}
+    .btn{cursor:pointer;border:none;padding:10px 14px;border-radius:12px;font-weight:700;color:#0b0e1a;background:var(--text);transition:.2s;}
+    .btn:hover{transform:translateY(-1px)}
+    .btn.secondary{background:transparent;color:var(--text);border:1px solid rgba(255,255,255,.18)}
+    .btn.danger{background:var(--danger);color:white}
+
+    .canvas-wrap{margin:12px;height:72vh;min-height:420px}
+    canvas{width:100%;height:100%;display:block;border-radius:20px;background:radial-gradient(800px 500px at 50% 0%, #111936, #0c1026 60%, #0a0d1f 100%);border:1px solid rgba(255,255,255,.08)}
+
+    .footer{display:flex;justify-content:space-between;align-items:center;margin:0 14px 18px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06)}
+    .help{color:var(--sub);font-size:14px}
+
+    /* Modal */
+    .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,12,24,.6);backdrop-filter: blur(4px);z-index:20}
+    .modal .card{width:min(520px,92%);padding:18px 18px 14px}
+    .gender-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+    .option{padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);cursor:pointer;text-align:center}
+    .option:hover{border-color:var(--accent);box-shadow:0 0 0 3px rgba(139,92,246,.25)}
+    .option .avatar{font-size:48px;filter:drop-shadow(0 6px 24px rgba(0,0,0,.3))}
+    .kbd{padding:2px 8px;border:1px solid rgba(255,255,255,.2);border-bottom-width:3px;border-radius:8px;background:rgba(255,255,255,.05)}
+
+    @media (max-width:640px){
+      .hud{grid-template-columns:1fr}
+      .canvas-wrap{height:64vh}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><div class="logo"></div> لعبة جمع الفلوس</div>
+    <div style="display:flex;gap:8px">
+      <button id="btnPause" class="btn secondary" title="إيقاف مؤقت (P)">إيقاف مؤقت</button>
+      <button id="btnRestart" class="btn" title="إعادة (R)">إعادة</button>
+    </div>
+  </header>
+
+  <section class="hud">
+    <div class="scores panel" style="padding:10px">
+      <div class="chip"><span class="dot" style="background:#60a5fa"></span> أنت: <strong id="scoreUser">0</strong></div>
+      <div class="chip"><span class="dot" style="background:#34d399"></span> خصم 1: <strong id="scoreBot1">0</strong></div>
+      <div class="chip"><span class="dot" style="background:#f472b6"></span> خصم 2: <strong id="scoreBot2">0</strong></div>
+      <div class="chip"><span>⏱️</span> الوقت: <strong id="timer">60</strong> ث</div>
+      <div class="chip"><span>🪙</span> على الخريطة: <strong id="coinsLeft">0</strong></div>
+    </div>
+  </section>
+
+  <div class="canvas-wrap panel">
+    <canvas id="game"></canvas>
+  </div>
+
+  <div class="footer">
+    <div class="help">التحكم: <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> أو الأسهم. اجمع أكبر عدد من الفلوس خلال 60 ثانية. الفائز هو أعلى رصيد.</div>
+    <div class="help">اختصار: <span class="kbd">P</span> إيقاف / <span class="kbd">R</span> إعادة</div>
+  </div>
+
+  <!-- اختيار الشخصية -->
+  <div id="modal" class="modal" role="dialog" aria-modal="true">
+    <div class="card panel">
+      <h2 style="margin:0 0 6px">اختر شخصية اللاعب</h2>
+      <p style="margin:0;color:var(--sub)">قبل البدء: تحب تكون <strong>ولد</strong> أم <strong>بنت</strong>؟ يمكنك التبديل لاحقًا من إعادة.</p>
+      <div class="gender-grid">
+        <div class="option" data-gender="male">
+          <div class="avatar">👦</div>
+          <div>ولد</div>
+        </div>
+        <div class="option" data-gender="female">
+          <div class="avatar">👧</div>
+          <div>بنت</div>
+        </div>
+      </div>
+      <button id="startBtn" class="btn" disabled>ابدأ اللعب</button>
+    </div>
+  </div>
+
+  <script>
+  // --- Utilities
+  const rand = (min, max) => Math.random() * (max - min) + min;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const dist2 = (a,b)=>{const dx=a.x-b.x, dy=a.y-b.y; return dx*dx+dy*dy};
+
+  // --- Canvas setup
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  function resize(){
+    const pad = 24; // inner padding
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = Math.floor(rect.width - pad);
+    canvas.height = Math.floor(rect.height - pad);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Game State
+  const STATE = {
+    running: false,
+    over: false,
+    time: 60, // seconds
+    lastTs: 0,
+    coins: [],
+    players: [],
+    key: {},
+    gender: null, // 'male' | 'female'
+  };
+
+  // --- Entities
+  function spawnCoins(n){
+    STATE.coins.length = 0;
+    for(let i=0;i<n;i++){
+      STATE.coins.push({x: rand(30, canvas.width-30), y: rand(30, canvas.height-30), r: 9});
+    }
+    coinsLeftEl.textContent = STATE.coins.length;
+  }
+
+  class Player{
+    constructor({x,y,color,label,isUser=false,emoji='🙂',speed=200}){
+      this.x=x; this.y=y; this.vx=0; this.vy=0; this.r=14; this.color=color; this.score=0; this.label=label; this.isUser=isUser; this.emoji=emoji; this.speed=speed;
+      this.targetIndex = -1; // for bots
+    }
+    update(dt){
+      if(this.isUser){
+        const up = STATE.key['ArrowUp']||STATE.key['KeyW'];
+        const dn = STATE.key['ArrowDown']||STATE.key['KeyS'];
+        const lf = STATE.key['ArrowLeft']||STATE.key['KeyA'];
+        const rt = STATE.key['ArrowRight']||STATE.key['KeyD'];
+        let ax = (rt?1:0) - (lf?1:0);
+        let ay = (dn?1:0) - (up?1:0);
+        const len = Math.hypot(ax,ay)||1; ax/=len; ay/=len;
+        this.vx = ax * this.speed; this.vy = ay * this.speed;
+      } else {
+        // Simple bot AI: seek nearest coin
+        if(STATE.coins.length){
+          // Re-select target if none or taken
+          if(this.targetIndex<0 || this.targetIndex>=STATE.coins.length) this.pickTarget();
+          const target = STATE.coins[this.targetIndex] || STATE.coins[0];
+          if(!target){ this.vx=this.vy=0; return; }
+          const dx = target.x - this.x, dy = target.y - this.y;
+          const d = Math.hypot(dx,dy)||1;
+          const desire = this.speed * (d>0?1:0);
+          this.vx = (dx/d) * desire;
+          this.vy = (dy/d) * desire;
+          // Random micro-jitter to avoid perfect overlap
+          this.vx += rand(-10,10); this.vy += rand(-10,10);
+          // If very close but not collected (due to other player), re-pick
+          if(d<12) this.pickTarget();
+        } else {
+          this.vx=this.vy=0;
+        }
+      }
+      this.x += this.vx*dt; this.y += this.vy*dt;
+      // clamp to bounds
+      const m = this.r+2; this.x = clamp(this.x, m, canvas.width-m); this.y = clamp(this.y, m, canvas.height-m);
+      // collisions with coins
+      for(let i=STATE.coins.length-1;i>=0;i--){
+        const c = STATE.coins[i];
+        if(dist2(this,c) <= (this.r+c.r)*(this.r+c.r)){
+          STATE.coins.splice(i,1);
+          this.score++;
+          if(!this.isUser){ this.pickTarget(); }
+          coinsLeftEl.textContent = STATE.coins.length;
+        }
+      }
+    }
+    pickTarget(){
+      if(!STATE.coins.length){ this.targetIndex=-1; return; }
+      let best=-1, bestD=1e12;
+      for(let i=0;i<STATE.coins.length;i++){
+        const d = dist2(this, STATE.coins[i]);
+        if(d<bestD){bestD=d; best=i}
+      }
+      this.targetIndex = best;
+    }
+    draw(){
+      // glow
+      ctx.beginPath(); ctx.arc(this.x,this.y,this.r+8,0,Math.PI*2); ctx.fillStyle = this.color + '33'; ctx.fill();
+      // body
+      ctx.beginPath(); ctx.arc(this.x,this.y,this.r,0,Math.PI*2); ctx.fillStyle = this.color; ctx.fill();
+      // face / emoji
+      ctx.font = '16px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(this.emoji, this.x, this.y);
+    }
+  }
+
+  function drawCoin(c){
+    // outer glow
+    ctx.beginPath(); ctx.arc(c.x,c.y,c.r+6,0,Math.PI*2); ctx.fillStyle = '#f59e0b22'; ctx.fill();
+    // coin
+    ctx.beginPath(); ctx.arc(c.x,c.y,c.r,0,Math.PI*2); ctx.fillStyle = '#f59e0b'; ctx.fill();
+    ctx.beginPath(); ctx.arc(c.x,c.y,c.r*0.6,0,Math.PI*2); ctx.strokeStyle = '#fde68a'; ctx.lineWidth=2; ctx.stroke();
+  }
+
+  // --- Create players (colors are fixed; user emoji depends on gender)
+  let user, bot1, bot2;
+  function setupPlayers(){
+    const midx = canvas.width/2, midy = canvas.height/2;
+    const userEmoji = STATE.gender==='female' ? '👧' : '👦';
+    user = new Player({x:midx, y:midy, color:'#60a5fa', label:'أنت', isUser:true, emoji:userEmoji, speed:220});
+    bot1 = new Player({x:midx-120, y:midy-80, color:'#34d399', label:'خصم 1', emoji:'🤖', speed:205});
+    bot2 = new Player({x:midx+120, y:midy+80, color:'#f472b6', label:'خصم 2', emoji:'🟣', speed:210});
+    STATE.players = [user, bot1, bot2];
+  }
+
+  // --- Input
+  window.addEventListener('keydown', (e)=>{
+    STATE.key[e.code]=true;
+    if(e.code==='KeyP'){ togglePause(); }
+    if(e.code==='KeyR'){ restart(); }
+  });
+  window.addEventListener('keyup', (e)=>{ STATE.key[e.code]=false; });
+
+  // --- Game Loop
+  function loop(ts){
+    if(!STATE.lastTs) STATE.lastTs = ts;
+    const dt = Math.min(0.05, (ts-STATE.lastTs)/1000);
+    STATE.lastTs = ts;
+
+    if(STATE.running && !STATE.over){
+      STATE.time -= dt;
+      if(STATE.time<=0){ STATE.time = 0; endGame(); }
+      timerEl.textContent = Math.ceil(STATE.time);
+
+      // Refill coins to keep action going
+      if(STATE.coins.length<12) STATE.coins.push({x: rand(30, canvas.width-30), y: rand(30, canvas.height-30), r: 9});
+
+      // Update players
+      for(const p of STATE.players) p.update(dt);
+    }
+
+    // Render
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // Background grid
+    drawGrid();
+
+    // Coins
+    for(const c of STATE.coins) drawCoin(c);
+
+    // Players
+    for(const p of STATE.players) p.draw();
+
+    // Scores UI mirror
+    scoreUser.textContent = user.score;
+    scoreBot1.textContent = bot1.score;
+    scoreBot2.textContent = bot2.score;
+
+    requestAnimationFrame(loop);
+  }
+
+  function drawGrid(){
+    const gap=36; ctx.lineWidth=1; ctx.strokeStyle='rgba(255,255,255,.06)';
+    ctx.beginPath();
+    for(let x=gap;x<canvas.width;x+=gap){ ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); }
+    for(let y=gap;y<canvas.height;y+=gap){ ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); }
+    ctx.stroke();
+  }
+
+  function endGame(){
+    STATE.over = true; STATE.running=false;
+    const scores = [
+      {name:'أنت', s:user.score},
+      {name:'خصم 1', s:bot1.score},
+      {name:'خصم 2', s:bot2.score},
+    ].sort((a,b)=>b.s-a.s);
+    const top = scores[0];
+    const msg = top.name + ' فاز! 🏆 ( '+top.s+' )';
+    showToast(msg + ' — اضغط إعادة للعب مجددًا.');
+  }
+
+  // --- UI helpers
+  const modal = document.getElementById('modal');
+  const startBtn = document.getElementById('startBtn');
+  const timerEl = document.getElementById('timer');
+  const coinsLeftEl = document.getElementById('coinsLeft');
+  const scoreUser = document.getElementById('scoreUser');
+  const scoreBot1 = document.getElementById('scoreBot1');
+  const scoreBot2 = document.getElementById('scoreBot2');
+  const btnPause = document.getElementById('btnPause');
+  const btnRestart = document.getElementById('btnRestart');
+
+  let toastTimeout=null;
+  function showToast(text){
+    const el = document.createElement('div');
+    el.textContent = text;
+    el.className = 'panel';
+    el.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);padding:10px 14px;border-radius:12px;background:#11172f;color:white;border:1px solid rgba(255,255,255,.15);z-index:40';
+    document.body.appendChild(el);
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(()=>{ el.remove(); }, 2500);
+  }
+
+  document.querySelectorAll('.option').forEach(opt=>{
+    opt.addEventListener('click', ()=>{
+      document.querySelectorAll('.option').forEach(o=>o.style.borderColor='rgba(255,255,255,.12)');
+      opt.style.borderColor='var(--accent)';
+      STATE.gender = opt.dataset.gender;
+      startBtn.disabled=false;
+    });
+  });
+
+  startBtn.addEventListener('click', ()=>{ startGame(); });
+  btnPause.addEventListener('click', togglePause);
+  btnRestart.addEventListener('click', restart);
+
+  function startGame(){
+    modal.style.display='none';
+    STATE.time = 60; STATE.over=false; STATE.running=true; STATE.lastTs=0;
+    spawnCoins(16);
+    setupPlayers();
+    showToast('ابدأ! اجمع أكبر عدد من الفلوس 🪙');
+  }
+
+  function togglePause(){
+    if(STATE.over) return;
+    STATE.running = !STATE.running;
+    showToast(STATE.running? 'استئناف ▶️' : 'إيقاف مؤقت ⏸️');
+  }
+
+  function restart(){
+    STATE.time = 60; STATE.over=false; STATE.running=true; STATE.lastTs=0;
+    spawnCoins(16);
+    setupPlayers();
+    showToast('تمت الإعادة 🔄');
+  }
+
+  // kick off render loop immediately
+  requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
